@@ -35,7 +35,7 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
     private CancellationTokenSource? _healthCheckTokenSource = new();
     private bool _initialized;
     private string? _lastUsedToken;
-    private HubConnection? _mareHub;
+    private List<HubConnection> _mareHubs = new();
     private ServerState _serverState;
     private CensusUpdateMessage? _lastCensus;
 
@@ -101,11 +101,33 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
 
     public async Task<bool> CheckClientHealth()
     {
-        return await _mareHub!.InvokeAsync<bool>(nameof(CheckClientHealth)).ConfigureAwait(false);
+        foreach (var hub in _mareHubs)
+        {
+            try { if (await hub.InvokeAsync<bool>(nameof(CheckClientHealth)).ConfigureAwait(false)) return true; }
+            catch { /* ignore per‑server */ }
+        }
+        return false;
     }
 
     public async Task CreateConnectionsAsync()
     {
+        _mareHubs.Clear();
+        var token = _connectionCancellationTokenSource?.Token ?? CancellationToken.None;
+        var originalIndex = _serverManager.CurrentServerIndex;
+        try
+        {
+            for (int i = 0; i < _serverManager.AllServers.Count; i++)
+            {
+                _serverManager.CurrentServerIndex = i;
+                var hub = _hubFactory.GetOrCreate(token);
+                _mareHubs.Add(hub);
+            }
+        }
+        finally
+        {
+            _serverManager.CurrentServerIndex = originalIndex;
+        }
+
         if (!_serverManager.ShownCensusPopup)
         {
             Mediator.Publish(new OpenCensusPopupMessage());
@@ -191,8 +213,9 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
         _connectionCancellationTokenSource?.Cancel();
         _connectionCancellationTokenSource?.Dispose();
         _connectionCancellationTokenSource = new CancellationTokenSource();
-        var token = _connectionCancellationTokenSource.Token;
-        while (ServerState is not ServerState.Connected && !token.IsCancellationRequested)
+        //var token = _connectionCancellationTokenSource.Token;
+        
+        token = _connectionCancellationTokenSource.Token;while (ServerState is not ServerState.Connected && !token.IsCancellationRequested)
         {
             AuthFailureMessage = string.Empty;
 
@@ -221,13 +244,16 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
 
                 if (token.IsCancellationRequested) break;
 
-                _mareHub = _hubFactory.GetOrCreate(token);
+                _mareHubs = [_hubFactory.GetOrCreate(token)];
                 Logger.LogDebug("HubFactory creating hub for URL: {url}", _serverManager.CurrentServer.ServerUri);
 
                 InitializeApiHooks();
 
                 Logger.LogDebug("Attempting to connect to SignalR hub at: {url}", _serverManager.CurrentServer.ServerUri);
-                await _mareHub.StartAsync(token).ConfigureAwait(false);
+                foreach (var hub in _mareHubs)
+                {
+                    await hub.StartAsync(token).ConfigureAwait(false);
+                }
 
                 _connectionDto = await GetConnectionDto().ConfigureAwait(false);
 
@@ -363,7 +389,25 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
 
     public async Task<ConnectionDto> GetConnectionDtoAsync(bool publishConnected)
     {
-        var dto = await _mareHub!.InvokeAsync<ConnectionDto>(nameof(GetConnectionDto)).ConfigureAwait(false);
+        ConnectionDto? dto = null;
+        foreach (var hub in _mareHubs)
+        {
+            try
+            {
+                dto = await hub.InvokeAsync<ConnectionDto>(nameof(GetConnectionDto)).ConfigureAwait(false);
+                if (dto != null) break;
+            }
+            catch
+            {
+                // ignore per‑server failures and try next
+            }
+        }
+
+
+        if (dto == null)
+            throw new InvalidOperationException("Failed to get ConnectionDto from any server.");
+
+
         if (publishConnected) Mediator.Publish(new ConnectedMessage(dto));
         return dto;
     }
@@ -379,14 +423,15 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
 
     private async Task ClientHealthCheckAsync(CancellationToken ct)
     {
-        while (!ct.IsCancellationRequested && _mareHub != null)
+        while (!ct.IsCancellationRequested && _mareHubs.Count > 0)
         {
             await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             Logger.LogDebug("Checking Client Health State");
 
-            bool requireReconnect = await RefreshTokenAsync(ct).ConfigureAwait(false);
 
+            bool requireReconnect = await RefreshTokenAsync(ct).ConfigureAwait(false);
             if (requireReconnect) break;
+
 
             _ = await CheckClientHealth().ConfigureAwait(false);
         }
@@ -417,40 +462,43 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
 
     private void InitializeApiHooks()
     {
-        if (_mareHub == null) return;
+        if (_mareHubs == null || _mareHubs.Count == 0) return;
+
 
         Logger.LogDebug("Initializing data");
-        OnDownloadReady((guid) => _ = Client_DownloadReady(guid));
-        OnReceiveServerMessage((sev, msg) => _ = Client_ReceiveServerMessage(sev, msg));
-        OnUpdateSystemInfo((dto) => _ = Client_UpdateSystemInfo(dto));
+        foreach (var hub in _mareHubs)
+        {
+            OnDownloadReady((guid) => _ = Client_DownloadReady(guid));
+            OnReceiveServerMessage((sev, msg) => _ = Client_ReceiveServerMessage(sev, msg));
+            OnUpdateSystemInfo((dto) => _ = Client_UpdateSystemInfo(dto));
 
-        OnUserSendOffline((dto) => _ = Client_UserSendOffline(dto));
-        OnUserAddClientPair((dto) => _ = Client_UserAddClientPair(dto));
-        OnUserReceiveCharacterData((dto) => _ = Client_UserReceiveCharacterData(dto));
-        OnUserRemoveClientPair(dto => _ = Client_UserRemoveClientPair(dto));
-        OnUserSendOnline(dto => _ = Client_UserSendOnline(dto));
-        OnUserUpdateOtherPairPermissions(dto => _ = Client_UserUpdateOtherPairPermissions(dto));
-        OnUserUpdateSelfPairPermissions(dto => _ = Client_UserUpdateSelfPairPermissions(dto));
-        OnUserReceiveUploadStatus(dto => _ = Client_UserReceiveUploadStatus(dto));
-        OnUserUpdateProfile(dto => _ = Client_UserUpdateProfile(dto));
-        OnUserDefaultPermissionUpdate(dto => _ = Client_UserUpdateDefaultPermissions(dto));
-        OnUpdateUserIndividualPairStatusDto(dto => _ = Client_UpdateUserIndividualPairStatusDto(dto));
+            OnUserSendOffline((dto) => _ = Client_UserSendOffline(dto));
+            OnUserAddClientPair((dto) => _ = Client_UserAddClientPair(dto));
+            OnUserReceiveCharacterData((dto) => _ = Client_UserReceiveCharacterData(dto));
+            OnUserRemoveClientPair(dto => _ = Client_UserRemoveClientPair(dto));
+            OnUserSendOnline(dto => _ = Client_UserSendOnline(dto));
+            OnUserUpdateOtherPairPermissions(dto => _ = Client_UserUpdateOtherPairPermissions(dto));
+            OnUserUpdateSelfPairPermissions(dto => _ = Client_UserUpdateSelfPairPermissions(dto));
+            OnUserReceiveUploadStatus(dto => _ = Client_UserReceiveUploadStatus(dto));
+            OnUserUpdateProfile(dto => _ = Client_UserUpdateProfile(dto));
+            OnUserDefaultPermissionUpdate(dto => _ = Client_UserUpdateDefaultPermissions(dto));
+            OnUpdateUserIndividualPairStatusDto(dto => _ = Client_UpdateUserIndividualPairStatusDto(dto));
 
-        OnGroupChangePermissions((dto) => _ = Client_GroupChangePermissions(dto));
-        OnGroupDelete((dto) => _ = Client_GroupDelete(dto));
-        OnGroupPairChangeUserInfo((dto) => _ = Client_GroupPairChangeUserInfo(dto));
-        OnGroupPairJoined((dto) => _ = Client_GroupPairJoined(dto));
-        OnGroupPairLeft((dto) => _ = Client_GroupPairLeft(dto));
-        OnGroupSendFullInfo((dto) => _ = Client_GroupSendFullInfo(dto));
-        OnGroupSendInfo((dto) => _ = Client_GroupSendInfo(dto));
-        OnGroupChangeUserPairPermissions((dto) => _ = Client_GroupChangeUserPairPermissions(dto));
+            OnGroupChangePermissions((dto) => _ = Client_GroupChangePermissions(dto));
+            OnGroupDelete((dto) => _ = Client_GroupDelete(dto));
+            OnGroupPairChangeUserInfo((dto) => _ = Client_GroupPairChangeUserInfo(dto));
+            OnGroupPairJoined((dto) => _ = Client_GroupPairJoined(dto));
+            OnGroupPairLeft((dto) => _ = Client_GroupPairLeft(dto));
+            OnGroupSendFullInfo((dto) => _ = Client_GroupSendFullInfo(dto));
+            OnGroupSendInfo((dto) => _ = Client_GroupSendInfo(dto));
+            OnGroupChangeUserPairPermissions((dto) => _ = Client_GroupChangeUserPairPermissions(dto));
 
-        OnGposeLobbyJoin((dto) => _ = Client_GposeLobbyJoin(dto));
-        OnGposeLobbyLeave((dto) => _ = Client_GposeLobbyLeave(dto));
-        OnGposeLobbyPushCharacterData((dto) => _ = Client_GposeLobbyPushCharacterData(dto));
-        OnGposeLobbyPushPoseData((dto, data) => _ = Client_GposeLobbyPushPoseData(dto, data));
-        OnGposeLobbyPushWorldData((dto, data) => _ = Client_GposeLobbyPushWorldData(dto, data));
-
+            OnGposeLobbyJoin((dto) => _ = Client_GposeLobbyJoin(dto));
+            OnGposeLobbyLeave((dto) => _ = Client_GposeLobbyLeave(dto));
+            OnGposeLobbyPushCharacterData((dto) => _ = Client_GposeLobbyPushCharacterData(dto));
+            OnGposeLobbyPushPoseData((dto, data) => _ = Client_GposeLobbyPushPoseData(dto, data));
+            OnGposeLobbyPushWorldData((dto, data) => _ = Client_GposeLobbyPushWorldData(dto, data));
+        }
         _healthCheckTokenSource?.Cancel();
         _healthCheckTokenSource?.Dispose();
         _healthCheckTokenSource = new CancellationTokenSource();
@@ -580,7 +628,7 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
         Logger.LogInformation("Stopping existing connection");
         await _hubFactory.DisposeHubAsync().ConfigureAwait(false);
 
-        if (_mareHub is not null)
+        if (_mareHubs.Count > 0)
         {
             Mediator.Publish(new EventMessage(new Services.Events.Event(nameof(ApiController), Services.Events.EventSeverity.Informational,
                 $"Stopping existing connection to {_serverManager.CurrentServer.ServerName}")));
@@ -588,7 +636,7 @@ public sealed partial class ApiController : DisposableMediatorSubscriberBase, IM
             _initialized = false;
             _healthCheckTokenSource?.Cancel();
             Mediator.Publish(new DisconnectedMessage());
-            _mareHub = null;
+            _mareHubs.Clear();
             _connectionDto = null;
         }
 

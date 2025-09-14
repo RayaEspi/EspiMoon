@@ -13,7 +13,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Creating new Character Data");
-            return await _mareHub!.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataCreate)).ConfigureAwait(false);
+            return await InvokeFirstAsync<CharaDataFullDto?>(h => h.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataCreate)));
         }
         catch (Exception ex)
         {
@@ -29,7 +29,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Updating chara data for {id}", updateDto.Id);
-            return await _mareHub!.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataUpdate), updateDto).ConfigureAwait(false);
+            return await InvokeFirstAsync<CharaDataFullDto?>(h => h.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataUpdate), updateDto));
         }
         catch (Exception ex)
         {
@@ -45,7 +45,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Deleting chara data for {id}", id);
-            return await _mareHub!.InvokeAsync<bool>(nameof(CharaDataDelete), id).ConfigureAwait(false);
+            return await InvokeAnyBoolAsync(h => h.InvokeAsync<bool>(nameof(CharaDataDelete), id));
         }
         catch (Exception ex)
         {
@@ -61,7 +61,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Getting metainfo for chara data {id}", id);
-            return await _mareHub!.InvokeAsync<CharaDataMetaInfoDto?>(nameof(CharaDataGetMetainfo), id).ConfigureAwait(false);
+            return await InvokeFirstAsync<CharaDataMetaInfoDto?>(h => h.InvokeAsync<CharaDataMetaInfoDto?>(nameof(CharaDataGetMetainfo), id));
         }
         catch (Exception ex)
         {
@@ -77,7 +77,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Attempting to restore chara data {id}", id);
-            return await _mareHub!.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataAttemptRestore), id).ConfigureAwait(false);
+            return await InvokeFirstAsync<CharaDataFullDto?>(h => h.InvokeAsync<CharaDataFullDto?>(nameof(CharaDataAttemptRestore), id));
         }
         catch (Exception ex)
         {
@@ -93,7 +93,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Getting all own chara data");
-            return await _mareHub!.InvokeAsync<List<CharaDataFullDto>>(nameof(CharaDataGetOwn)).ConfigureAwait(false);
+            return await InvokeConcatAsync<CharaDataFullDto>(h => h.InvokeAsync<List<CharaDataFullDto>>(nameof(CharaDataGetOwn)));
         }
         catch (Exception ex)
         {
@@ -109,7 +109,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Getting all own chara data");
-            return await _mareHub!.InvokeAsync<List<CharaDataMetaInfoDto>>(nameof(CharaDataGetShared)).ConfigureAwait(false);
+            return await InvokeConcatAsync<CharaDataMetaInfoDto>(h => h.InvokeAsync<List<CharaDataMetaInfoDto>>(nameof(CharaDataGetShared)));
         }
         catch (Exception ex)
         {
@@ -125,7 +125,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Getting download chara data for {id}", id);
-            return await _mareHub!.InvokeAsync<CharaDataDownloadDto>(nameof(CharaDataDownload), id).ConfigureAwait(false);
+            return await InvokeFirstAsync<CharaDataDownloadDto>(h => h.InvokeAsync<CharaDataDownloadDto>(nameof(CharaDataDownload), id));
         }
         catch (Exception ex)
         {
@@ -141,7 +141,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Creating GPose Lobby");
-            return await _mareHub!.InvokeAsync<string>(nameof(GposeLobbyCreate)).ConfigureAwait(false);
+            return await InvokeFirstAsync<string>(h => h.InvokeAsync<string>(nameof(GposeLobbyCreate)));
         }
         catch (Exception ex)
         {
@@ -157,7 +157,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Leaving current GPose Lobby");
-            return await _mareHub!.InvokeAsync<bool>(nameof(GposeLobbyLeave)).ConfigureAwait(false);
+            return await InvokeAnyBoolAsync(h => h.InvokeAsync<bool>(nameof(GposeLobbyLeave)));
         }
         catch (Exception ex)
         {
@@ -173,7 +173,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Joining GPose Lobby {id}", lobbyId);
-            return await _mareHub!.InvokeAsync<List<UserData>>(nameof(GposeLobbyJoin), lobbyId).ConfigureAwait(false);
+            return await InvokeConcatAsync<UserData>(h => h.InvokeAsync<List<UserData>>(nameof(GposeLobbyJoin), lobbyId));
         }
         catch (Exception ex)
         {
@@ -189,7 +189,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Sending Chara Data to GPose Lobby");
-            await _mareHub!.InvokeAsync(nameof(GposeLobbyPushCharacterData), charaDownloadDto).ConfigureAwait(false);
+            await BroadcastAsync(h => h.InvokeAsync(nameof(GposeLobbyPushCharacterData), charaDownloadDto));
         }
         catch (Exception ex)
         {
@@ -204,7 +204,7 @@ public partial class ApiController
         try
         {
             Logger.LogDebug("Sending Pose Data to GPose Lobby");
-            await _mareHub!.InvokeAsync(nameof(GposeLobbyPushPoseData), poseData).ConfigureAwait(false);
+            await BroadcastAsync(h => h.InvokeAsync(nameof(GposeLobbyPushPoseData), poseData));
         }
         catch (Exception ex)
         {
@@ -218,7 +218,7 @@ public partial class ApiController
 
         try
         {
-            await _mareHub!.InvokeAsync(nameof(GposeLobbyPushWorldData), worldData).ConfigureAwait(false);
+            await BroadcastAsync(h => h.InvokeAsync(nameof(GposeLobbyPushWorldData), worldData));
         }
         catch (Exception ex)
         {

@@ -42,6 +42,18 @@ public class ServerConfigurationManager
     }
 
     public string CurrentApiUrl => CurrentServer.ServerUri;
+
+public IReadOnlyList<ServerStorage> AllServers => _configService.Current.ServerStorage;
+//public int CurrentServerIndex
+//{
+//    get => _configService.Current.CurrentServer;
+//    set
+//    {
+//        _configService.Current.CurrentServer = value;
+//        _configService.Save();
+//    }
+//}
+
     public ServerStorage CurrentServer => _configService.Current.ServerStorage[CurrentServerIndex];
     public bool SendCensusData
     {

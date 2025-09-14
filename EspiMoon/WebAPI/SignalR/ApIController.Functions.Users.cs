@@ -31,37 +31,37 @@ public partial class ApiController
     public async Task UserAddPair(UserDto user)
     {
         if (!IsConnected) return;
-        await _mareHub!.SendAsync(nameof(UserAddPair), user).ConfigureAwait(false);
+        await BroadcastAsync(h => h.SendAsync(nameof(UserAddPair), user));
     }
 
     public async Task UserDelete()
     {
         CheckConnection();
-        await _mareHub!.SendAsync(nameof(UserDelete)).ConfigureAwait(false);
+        await BroadcastAsync(h => h.SendAsync(nameof(UserDelete)));
         await CreateConnectionsAsync().ConfigureAwait(false);
     }
 
     public async Task<List<OnlineUserIdentDto>> UserGetOnlinePairs(CensusDataDto? censusDataDto)
     {
-        return await _mareHub!.InvokeAsync<List<OnlineUserIdentDto>>(nameof(UserGetOnlinePairs), censusDataDto).ConfigureAwait(false);
+        return await InvokeConcatAsync<OnlineUserIdentDto>(h => h.InvokeAsync<List<OnlineUserIdentDto>>(nameof(UserGetOnlinePairs), censusDataDto));
     }
 
     public async Task<List<UserFullPairDto>> UserGetPairedClients()
     {
-        return await _mareHub!.InvokeAsync<List<UserFullPairDto>>(nameof(UserGetPairedClients)).ConfigureAwait(false);
+        return await InvokeConcatAsync<UserFullPairDto>(h => h.InvokeAsync<List<UserFullPairDto>>(nameof(UserGetPairedClients)));
     }
 
     public async Task<UserProfileDto> UserGetProfile(UserDto dto)
     {
         if (!IsConnected) return new UserProfileDto(dto.User, Disabled: false, IsNSFW: null, ProfilePictureBase64: null, Description: null);
-        return await _mareHub!.InvokeAsync<UserProfileDto>(nameof(UserGetProfile), dto).ConfigureAwait(false);
+        return await InvokeFirstAsync<UserProfileDto>(h => h.InvokeAsync<UserProfileDto>(nameof(UserGetProfile), dto));
     }
 
     public async Task UserPushData(UserCharaDataMessageDto dto)
     {
         try
         {
-            await _mareHub!.InvokeAsync(nameof(UserPushData), dto).ConfigureAwait(false);
+            await BroadcastAsync(h => h.InvokeAsync(nameof(UserPushData), dto));
         }
         catch (Exception ex)
         {
@@ -75,7 +75,7 @@ public partial class ApiController
 
         try
         {
-            await _mareHub!.InvokeAsync(nameof(SetBulkPermissions), dto).ConfigureAwait(false);
+            await BroadcastAsync(h => h.InvokeAsync(nameof(SetBulkPermissions), dto));
         }
         catch (Exception ex)
         {
@@ -86,7 +86,7 @@ public partial class ApiController
     public async Task UserRemovePair(UserDto userDto)
     {
         if (!IsConnected) return;
-        await _mareHub!.SendAsync(nameof(UserRemovePair), userDto).ConfigureAwait(false);
+        await BroadcastAsync(h => h.SendAsync(nameof(UserRemovePair), userDto));
     }
 
     public async Task UserSetPairPermissions(UserPermissionsDto userPermissions)
@@ -100,13 +100,13 @@ public partial class ApiController
     public async Task UserSetProfile(UserProfileDto userDescription)
     {
         if (!IsConnected) return;
-        await _mareHub!.InvokeAsync(nameof(UserSetProfile), userDescription).ConfigureAwait(false);
+        await BroadcastAsync(h => h.InvokeAsync(nameof(UserSetProfile), userDescription));
     }
 
     public async Task UserUpdateDefaultPermissions(DefaultPermissionsDto defaultPermissionsDto)
     {
         CheckConnection();
-        await _mareHub!.InvokeAsync(nameof(UserUpdateDefaultPermissions), defaultPermissionsDto).ConfigureAwait(false);
+        await BroadcastAsync(h => h.InvokeAsync(nameof(UserUpdateDefaultPermissions), defaultPermissionsDto));
     }
 
     private async Task PushCharacterDataInternal(CharacterData character, List<UserData> visibleCharacters)
