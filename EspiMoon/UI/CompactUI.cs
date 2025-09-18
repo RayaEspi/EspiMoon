@@ -1,8 +1,10 @@
 ﻿using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Colors;
+using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using EspiMoon.API.Data.Extensions;
 using EspiMoon.API.Dto.Group;
@@ -56,13 +58,20 @@ public class CompactUi : WindowMediatorSubscriberBase
     private float _transferPartHeight;
     private bool _wasOpen;
     private float _windowContentWidth;
+    private SelectedTab _selectedTab = SelectedTab.None;
+    private string _filter = string.Empty;
+    private string _pairToAdd = string.Empty;
+    private readonly ITextureProvider _textureProvider;
+    private readonly string _lespiPath;
+    private ISharedImmediateTexture? _lespiTexture;
 
-    public CompactUi(ILogger<CompactUi> logger, UiSharedService uiShared, MareConfigService configService, ApiController apiController, PairManager pairManager,
-        ServerConfigurationManager serverManager, MareMediator mediator, FileUploadManager fileTransferManager,
+    public CompactUi(ILogger<CompactUi> logger, ITextureProvider textureProvider, UiSharedService uiShared, MareConfigService configService, ApiController apiController, PairManager pairManager,
+        ServerConfigurationManager serverManager, MareMediator mediator, FileUploadManager fileTransferManager, string lespiPath,
         TagHandler tagHandler, DrawEntityFactory drawEntityFactory, SelectTagForPairUi selectTagForPairUi, SelectPairForTagUi selectPairForTagUi,
         PerformanceCollectorService performanceCollectorService, IpcManager ipcManager)
         : base(logger, mediator, "###EspiMoonMainUI", performanceCollectorService)
     {
+        _textureProvider = textureProvider;
         _uiSharedService = uiShared;
         _configService = configService;
         _apiController = apiController;
@@ -75,7 +84,8 @@ public class CompactUi : WindowMediatorSubscriberBase
         _selectPairsForGroupUi = selectPairForTagUi;
         _ipcManager = ipcManager;
         _tabMenu = new TopTabMenu(Mediator, _apiController, _pairManager, _uiSharedService);
-
+        _lespiPath = lespiPath;
+        
         AllowPinning = false;
         AllowClickthrough = false;
         TitleBarButtons = new()
@@ -247,6 +257,42 @@ public class CompactUi : WindowMediatorSubscriberBase
         }
     }
 
+    private enum SelectedTab
+    {
+        None,
+        Individual,
+        Syncshell,
+        Filter,
+        UserConfig
+    }
+
+    public string Filter
+    {
+        get => _filter;
+        private set
+        {
+            if (!string.Equals(_filter, value, StringComparison.OrdinalIgnoreCase))
+            {
+                Mediator.Publish(new RefreshUiMessage());
+            }
+
+            _filter = value;
+        }
+    }
+    
+    private SelectedTab TabSelection
+    {
+        get => _selectedTab; set
+        {
+            if (_selectedTab == SelectedTab.Filter && value != SelectedTab.Filter)
+            {
+                Filter = string.Empty;
+            }
+
+            _selectedTab = value;
+        }
+    }
+
     private void DrawPairs()
     {
         var ySize = _transferPartHeight == 0
@@ -267,6 +313,37 @@ public class CompactUi : WindowMediatorSubscriberBase
 
         // Left: _otherFolders
         ImGui.BeginChild("list_pairs_left", new Vector2(colWidth, ySize), border: false);
+        
+        // Buttons
+        
+        var availableWidth = ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X;
+        var buttonX = (availableWidth - (spacing * 3)) / 4f;
+        var buttonY = _uiSharedService.GetIconButtonSize(FontAwesomeIcon.Pause).Y;
+        var buttonSize = new Vector2(buttonX, buttonY);
+        var drawList = ImGui.GetWindowDrawList();
+        var underlineColor = ImGui.GetColorU32(ImGuiCol.Separator);
+        var btncolor = ImRaii.PushColor(ImGuiCol.Button, ImGui.ColorConvertFloat4ToU32(new(0, 0, 0, 0)));
+
+        ImGuiHelpers.ScaledDummy(ImGui.GetStyle().ItemSpacing.Y / 2f);
+
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            var x = ImGui.GetCursorScreenPos();
+            if (ImGui.Button(FontAwesomeIcon.User.ToIconString(), buttonSize))
+            {
+                TabSelection = TabSelection == SelectedTab.Individual ? SelectedTab.None : SelectedTab.Individual;
+            }
+            ImGui.SameLine();
+            var xAfter = ImGui.GetCursorScreenPos();
+            if (TabSelection == SelectedTab.Individual)
+                drawList.AddLine(x with { Y = x.Y + buttonSize.Y + ImGui.GetStyle().ItemSpacing.Y },
+                    xAfter with { Y = xAfter.Y + buttonSize.Y + ImGui.GetStyle().ItemSpacing.Y, X = xAfter.X - spacing },
+                    underlineColor, 2);
+        }
+        UiSharedService.AttachToolTip("Individual Pair Menu");
+        
+        ImGui.NewLine();
+        
         foreach (var f in _otherFolders) f.Draw();
         ImGui.EndChild();
 
@@ -278,6 +355,24 @@ public class CompactUi : WindowMediatorSubscriberBase
         ImGui.EndChild();
 
         ImGui.EndChild();
+    }
+    
+    private void DrawAddPair(float availableXWidth, float spacingX)
+    {
+        var buttonSize = _uiSharedService.GetIconTextButtonSize(FontAwesomeIcon.UserPlus, "Add");
+        ImGui.SetNextItemWidth(availableXWidth - buttonSize - spacingX);
+        ImGui.InputTextWithHint("##otheruid", "Other players UID/Alias", ref _pairToAdd, 20);
+        ImGui.SameLine();
+        var alreadyExisting = _pairManager.DirectPairs.Exists(p => string.Equals(p.UserData.UID, _pairToAdd, StringComparison.Ordinal) || string.Equals(p.UserData.Alias, _pairToAdd, StringComparison.Ordinal));
+        using (ImRaii.Disabled(alreadyExisting || string.IsNullOrEmpty(_pairToAdd)))
+        {
+            if (_uiSharedService.IconTextButton(FontAwesomeIcon.UserPlus, "Add"))
+            {
+                _ = _apiController.UserAddPair(new(new(_pairToAdd)));
+                _pairToAdd = string.Empty;
+            }
+        }
+        UiSharedService.AttachToolTip("Pair with " + (_pairToAdd.IsNullOrEmpty() ? "other user" : _pairToAdd));
     }
 
     
@@ -414,12 +509,53 @@ public class CompactUi : WindowMediatorSubscriberBase
 
     private void DrawUIDHeader()
     {
+        
+        // TODO: Move disconnect/reconnect button here
+        
+        float availWidth = ImGui.GetContentRegionAvail().X;
+        float spacing    = ImGui.GetStyle().ItemSpacing.X;
+        float colWidth   = MathF.Max(1f, (availWidth - spacing) * 0.2f);
+        
+        bool isConnectingOrConnected = _apiController.ServerState is ServerState.Connected or ServerState.Connecting or ServerState.Reconnecting;
+        var color = UiSharedService.GetBoolColor(!isConnectingOrConnected);
+        var connectedIcon = isConnectingOrConnected ? FontAwesomeIcon.Unlink : FontAwesomeIcon.Link;
+
+
+        // First column: Connection info
+        ImGui.BeginChild("Connection", new Vector2(colWidth, 20f), border: false);
+        if (_apiController.ServerState is not (ServerState.Reconnecting or ServerState.Disconnecting))
+        {
+            using (ImRaii.PushColor(ImGuiCol.Text, color))
+            {
+                if (_uiSharedService.IconButton(connectedIcon))
+                {
+                    if (isConnectingOrConnected && !_serverManager.CurrentServer.FullPause)
+                    {
+                        _serverManager.CurrentServer.FullPause = true;
+                        _serverManager.Save();
+                    }
+                    else if (!isConnectingOrConnected && _serverManager.CurrentServer.FullPause)
+                    {
+                        _serverManager.CurrentServer.FullPause = false;
+                        _serverManager.Save();
+                    }
+
+                    _ = _apiController.CreateConnectionsAsync();
+                }
+            }
+
+            UiSharedService.AttachToolTip(isConnectingOrConnected ? "Disconnect from " + _serverManager.CurrentServer.ServerName : "Connect to " + _serverManager.CurrentServer.ServerName);
+        }
+        ImGui.EndChild();
+        
+        ImGui.SameLine();
+        
         var uidText = GetUidText();
 
         using (_uiSharedService.UidFont.Push())
         {
             var uidTextSize = ImGui.CalcTextSize(uidText);
-            ImGui.SetCursorPosX((ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X) / 2 - (uidTextSize.X / 2));
+            ImGui.SetCursorPosX((uidTextSize.X / 2) + 40f);
             ImGui.TextColored(GetUidColor(), uidText);
         }
 
@@ -434,7 +570,7 @@ public class CompactUi : WindowMediatorSubscriberBase
             if (!string.Equals(_apiController.DisplayName, _apiController.UID, StringComparison.Ordinal))
             {
                 var origTextSize = ImGui.CalcTextSize(_apiController.UID);
-                ImGui.SetCursorPosX((ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X) / 2 - (origTextSize.X / 2));
+                ImGui.SetCursorPosX((origTextSize.X / 2) + 30f);
                 ImGui.TextColored(GetUidColor(), _apiController.UID);
                 if (ImGui.IsItemClicked())
                 {
@@ -446,6 +582,33 @@ public class CompactUi : WindowMediatorSubscriberBase
         else
         {
             UiSharedService.ColorTextWrapped(GetServerError(), GetUidColor());
+        }
+        
+        ImGui.SameLine();
+
+        var lespiImage = _textureProvider.GetFromFile(_lespiPath).GetWrapOrDefault();
+        
+        if (lespiImage != null)
+        {
+            var imgSize = new Vector2(18 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - imgSize.X);
+            ImGui.Image(lespiImage.Handle, imgSize);
+            if (ImGui.IsItemClicked())
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "https://espi-couple.com/",
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    // Things go wrong, nothing major
+                }
+            }
+            UiSharedService.AttachToolTip("Visit Espi Website");
         }
     }
 

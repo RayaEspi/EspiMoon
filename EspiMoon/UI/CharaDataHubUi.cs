@@ -296,8 +296,6 @@ internal sealed partial class CharaDataHubUi : WindowMediatorSubscriberBase
                         _openMcdOnlineOnNextRun = false;
                     }
                     
-                    if ( false )
-                    {
                         using (var mcdOnlineTabItem = ImRaii.TabItem("MCD Online", flags))
                         {
                             if (mcdOnlineTabItem)
@@ -306,7 +304,6 @@ internal sealed partial class CharaDataHubUi : WindowMediatorSubscriberBase
                                 DrawMcdOnline();
                             }
                         }
-                    }
 
                     using (var mcdfTabItem = ImRaii.TabItem("MCDF Export"))
                     {
@@ -453,8 +450,6 @@ internal sealed partial class CharaDataHubUi : WindowMediatorSubscriberBase
 
         using var tabs = ImRaii.TabBar("Tabs");
 
-        if ( false )
-        {
             using (var byFavoriteTabItem = ImRaii.TabItem("Favorites"))
             {
                 if (byFavoriteTabItem)
@@ -622,7 +617,6 @@ internal sealed partial class CharaDataHubUi : WindowMediatorSubscriberBase
                             ImGuiColors.DalamudYellow);
                     }
                 }
-            }
 
             using (var byCodeTabItem = ImRaii.TabItem("Code"))
             {
@@ -1118,18 +1112,17 @@ internal sealed partial class CharaDataHubUi : WindowMediatorSubscriberBase
         _uiSharedService.DrawHelpText("This will automatically open the import menu when loading into Gpose. If unchecked you can open the menu manually with /mare gpose");
         
         
-        if ( false )
-        {
-            bool downloadDataOnConnection = _configService.Current.DownloadMcdDataOnConnection;
-            if (ImGui.Checkbox("Download MCD Online Data on connecting", ref downloadDataOnConnection))
-            {
-                _configService.Current.DownloadMcdDataOnConnection = downloadDataOnConnection;
-                _configService.Save();
-            }
 
-            _uiSharedService.DrawHelpText(
-                "This will automatically download MCD Online data (Your Own and Shared with You) once a connection is established to the server.");
+        bool downloadDataOnConnection = _configService.Current.DownloadMcdDataOnConnection;
+        if (ImGui.Checkbox("Download MCD Online Data on connecting", ref downloadDataOnConnection))
+        {
+            _configService.Current.DownloadMcdDataOnConnection = downloadDataOnConnection;
+            _configService.Save();
         }
+
+        _uiSharedService.DrawHelpText(
+            "This will automatically download MCD Online data (Your Own and Shared with You) once a connection is established to the server.");
+        
         bool showHelpTexts = _configService.Current.ShowHelpTexts;
         if (ImGui.Checkbox("Show \"What is this? (Explanation / Help)\" foldouts", ref showHelpTexts))
         {

@@ -72,6 +72,7 @@ public class MarePlugin : MediatorSubscriberBase, IHostedService
     private readonly MareConfigService _mareConfigService;
     private readonly ServerConfigurationManager _serverConfigurationManager;
     private readonly IServiceScopeFactory _serviceScopeFactory;
+    
     private IServiceScope? _runtimeServiceScope;
     private Task? _launchTask = null;
 

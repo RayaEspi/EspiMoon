@@ -82,12 +82,13 @@ public class TopTabMenu
 
         ImGuiHelpers.ScaledDummy(spacing.Y / 2f);
 
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        using (ImRaii.PushFont(UiBuilder.DefaultFont))
         {
             var x = ImGui.GetCursorScreenPos();
-            if (ImGui.Button(FontAwesomeIcon.User.ToIconString(), buttonSize))
+            if (ImGui.Button("Profile", buttonSize))
             {
-                TabSelection = TabSelection == SelectedTab.Individual ? SelectedTab.None : SelectedTab.Individual;
+                //TabSelection = TabSelection == SelectedTab.Individual ? SelectedTab.None : SelectedTab.Individual;
+                _mareMediator.Publish(new UiToggleMessage(typeof(EditProfileUi)));
             }
             ImGui.SameLine();
             var xAfter = ImGui.GetCursorScreenPos();
@@ -96,14 +97,15 @@ public class TopTabMenu
                     xAfter with { Y = xAfter.Y + buttonSize.Y + spacing.Y, X = xAfter.X - spacing.X },
                     underlineColor, 2);
         }
-        UiSharedService.AttachToolTip("Individual Pair Menu");
+        UiSharedService.AttachToolTip("Edit Mare Profile");
 
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        using (ImRaii.PushFont(UiBuilder.DefaultFont))
         {
             var x = ImGui.GetCursorScreenPos();
-            if (ImGui.Button(FontAwesomeIcon.Users.ToIconString(), buttonSize))
+            if (ImGui.Button("MCDF", buttonSize))
             {
-                TabSelection = TabSelection == SelectedTab.Syncshell ? SelectedTab.None : SelectedTab.Syncshell;
+                //TabSelection = TabSelection == SelectedTab.Syncshell ? SelectedTab.None : SelectedTab.Syncshell;
+                _mareMediator.Publish(new UiToggleMessage(typeof(CharaDataHubUi)));
             }
             ImGui.SameLine();
             var xAfter = ImGui.GetCursorScreenPos();
@@ -112,25 +114,19 @@ public class TopTabMenu
                     xAfter with { Y = xAfter.Y + buttonSize.Y + spacing.Y, X = xAfter.X - spacing.X },
                     underlineColor, 2);
         }
-        UiSharedService.AttachToolTip("Syncshell Menu");
+        UiSharedService.AttachToolTip("MCD and MCDF menu");
 
         ImGui.SameLine();
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        using (ImRaii.PushFont(UiBuilder.DefaultFont))
         {
             var x = ImGui.GetCursorScreenPos();
-            if (ImGui.Button(FontAwesomeIcon.UserCog.ToIconString(), buttonSize))
+            if (ImGui.Button($"Chara data analysis#cda", buttonSize))
             {
-                TabSelection = TabSelection == SelectedTab.UserConfig ? SelectedTab.None : SelectedTab.UserConfig;
+                //TabSelection = TabSelection == SelectedTab.UserConfig ? SelectedTab.None : SelectedTab.UserConfig;
+                _mareMediator.Publish(new UiToggleMessage(typeof(DataAnalysisUi)));
             }
-
-            ImGui.SameLine();
-            var xAfter = ImGui.GetCursorScreenPos();
-            if (TabSelection == SelectedTab.UserConfig)
-                drawList.AddLine(x with { Y = x.Y + buttonSize.Y + spacing.Y },
-                    xAfter with { Y = xAfter.Y + buttonSize.Y + spacing.Y, X = xAfter.X - spacing.X },
-                    underlineColor, 2);
         }
-        UiSharedService.AttachToolTip("Your User Menu");
+        UiSharedService.AttachToolTip("Character data analysis");
 
         ImGui.NewLine();
         btncolor.Dispose();
